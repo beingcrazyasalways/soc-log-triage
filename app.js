@@ -34,15 +34,53 @@ var TYPE_LABEL = {
 
 var SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Info'];
 
+/* Japanese display labels (canonical IDs above stay English/stable).
+   Search matches these localized labels as well as canonical IDs. */
+var TYPE_LABEL_JA = {
+  data_exfiltration: 'データ窃取の試み',
+  priv_escalation: '権限昇格の試み',
+  malware_alert: 'マルウェアアラート',
+  brute_force: 'ブルートフォースログインの集中発生',
+  suspicious_process: '不審なプロセス',
+  dns_anomaly: 'DNS異常',
+  port_scan: 'ポートスキャン',
+  policy_violation: 'ポリシー違反',
+  failed_login: 'ログイン失敗',
+  heartbeat: 'エージェントのハートビート'
+};
+var SEVERITY_LABEL_JA = { Critical: '緊急', High: '高', Medium: '中', Low: '低', Info: '情報' };
+var STATUS_LABEL_JA = { New: '新規', Acknowledged: '確認済み', Escalated: 'エスカレーション済み', Closed: 'クローズ済み' };
+var TITLE_JA = {
+  'EVT-1001': 'データベースサーバーでサービスアカウントがローカル管理者に追加',
+  'EVT-1002': '6分間に86回のVPNログイン失敗',
+  'EVT-1003': '経理ワークステーションでトロイの木馬を隔離',
+  'EVT-1004': '10分間に142件の長いサブドメインDNSクエリ',
+  'EVT-1005': '340ポートへの外部スキャン',
+  'EVT-1006': '4回のログイン失敗の後に成功',
+  'EVT-1007': '出口で2.1GBの送信転送を制限',
+  'EVT-1008': 'WordがエンコードされたコマンドでPowerShellを起動',
+  'EVT-1009': 'USB大容量ストレージデバイスをマウント',
+  'EVT-1010': 'スケジュールされた脆弱性スキャン（承認済み時間帯）',
+  'EVT-1011': 'ランサムウェアのようなファイル名変更をブロック',
+  'EVT-1012': 'メールサーバーで27回の管理者ログイン失敗',
+  'EVT-1013': '容量ルールでフラグされたCDNルックアップ',
+  'EVT-1014': 'センサーのハートビート正常',
+  'EVT-1015': '標準ユーザーへのUAC昇格を拒否',
+  'EVT-1016': 'WordPress管理者ログインの集中発生をブロック',
+  'EVT-1017': '未承認のリモートアクセスツールをインストール',
+  'EVT-1018': 'デプロイメントスクリプトがシェルを起動（想定内）'
+};
+var SIM_TITLE_JA = ['ワークステーションでのログイン失敗', '外部ソースからのポートプローブ', '不審な添付ファイルを隔離', '異常なDNSクエリ量', 'リモートアクセスへのログイン集中', 'オフィスアプリがシェルを起動', '変更時間外の昇格試行', 'センサーのハートビート正常', '財務共有への時間外アクセス'];
+
 function severityScore(ev) {
   var score = TYPE_BASE[ev.type] || 0;
-  var reasons = [{ label: (TYPE_LABEL[ev.type] || ev.type) + ' base', points: score }];
-  if (ev.success) { score += 20; reasons.push({ label: 'Action succeeded', points: 20 }); }
-  if (ev.count >= 50) { score += 15; reasons.push({ label: ev.count + ' occurrences (50+)', points: 15 }); }
-  else if (ev.count >= 10) { score += 10; reasons.push({ label: ev.count + ' occurrences (10+)', points: 10 }); }
-  if (ev.asset === 'critical') { score += 15; reasons.push({ label: 'Critical asset', points: 15 }); }
-  if (ev.knownBad) { score += 10; reasons.push({ label: 'Known-bad source IP', points: 10 }); }
-  if (ev.expected) { score -= 10; reasons.push({ label: 'Expected / allow-listed activity', points: -10 }); }
+  var reasons = [{ code: 'base', type: ev.type, label: (TYPE_LABEL[ev.type] || ev.type) + ' base', points: score }];
+  if (ev.success) { score += 20; reasons.push({ code: 'success', label: 'Action succeeded', points: 20 }); }
+  if (ev.count >= 50) { score += 15; reasons.push({ code: 'occ50', count: ev.count, label: ev.count + ' occurrences (50+)', points: 15 }); }
+  else if (ev.count >= 10) { score += 10; reasons.push({ code: 'occ10', count: ev.count, label: ev.count + ' occurrences (10+)', points: 10 }); }
+  if (ev.asset === 'critical') { score += 15; reasons.push({ code: 'criticalAsset', label: 'Critical asset', points: 15 }); }
+  if (ev.knownBad) { score += 10; reasons.push({ code: 'knownBad', label: 'Known-bad source IP', points: 10 }); }
+  if (ev.expected) { score -= 10; reasons.push({ code: 'expected', label: 'Expected / allow-listed activity', points: -10 }); }
   return { score: Math.max(score, 0), reasons: reasons };
 }
 
@@ -89,7 +127,10 @@ function filterEvents(events, triage, filters) {
     if (filters.status && filters.status !== 'all' && st !== filters.status) return false;
     if (filters.type && filters.type !== 'all' && ev.type !== filters.type) return false;
     if (q) {
-      var hay = [ev.id, ev.host, ev.ip, ev.user, TYPE_LABEL[ev.type] || ev.type, ev.title].join(' ').toLowerCase();
+      var sevId = classifySeverity(ev);
+      var jaTitle = TITLE_JA[ev.id] || (typeof ev.simIndex === 'number' ? SIM_TITLE_JA[ev.simIndex] : '') || '';
+      var hay = [ev.id, ev.host, ev.ip, ev.user, ev.type, TYPE_LABEL[ev.type] || ev.type, TYPE_LABEL_JA[ev.type] || '',
+        sevId, SEVERITY_LABEL_JA[sevId] || '', st, STATUS_LABEL_JA[st] || '', ev.title, jaTitle].join(' ').toLowerCase();
       if (hay.indexOf(q) === -1) return false;
     }
     return true;
@@ -225,7 +266,13 @@ if (typeof module !== 'undefined' && module.exports) {
     filterEvents: filterEvents,
     computeStats: computeStats,
     SEED_EVENTS: SEED_EVENTS,
-    SEED_TRIAGE: SEED_TRIAGE
+    SEED_TRIAGE: SEED_TRIAGE,
+    TYPE_LABEL: TYPE_LABEL,
+    TYPE_LABEL_JA: TYPE_LABEL_JA,
+    SEVERITY_LABEL_JA: SEVERITY_LABEL_JA,
+    STATUS_LABEL_JA: STATUS_LABEL_JA,
+    PLAYBOOK: PLAYBOOK,
+    SIM_POOL: SIM_POOL
   };
 }
 
@@ -251,15 +298,85 @@ if (typeof document !== 'undefined') {
     var simTimer = null;
     var simSeq = 2000 + simEvents.length;
 
+    function t(key, vars) {
+      if (window.AtlasI18n) return window.AtlasI18n.t(key, vars);
+      var out = key;
+      if (vars) out = out.replace(/\{(\w+)\}/g, function (m, n) { return vars[n] !== undefined ? String(vars[n]) : m; });
+      return out;
+    }
+    function typeLabel(type) {
+      var map = {
+        data_exfiltration: t('type.data_exfiltration'), priv_escalation: t('type.priv_escalation'),
+        malware_alert: t('type.malware_alert'), brute_force: t('type.brute_force'),
+        suspicious_process: t('type.suspicious_process'), dns_anomaly: t('type.dns_anomaly'),
+        port_scan: t('type.port_scan'), policy_violation: t('type.policy_violation'),
+        failed_login: t('type.failed_login'), heartbeat: t('type.heartbeat')
+      };
+      return map[type] || TYPE_LABEL[type] || type;
+    }
+    function sevLabel(sev) {
+      var map = { Critical: t('sev.critical'), High: t('sev.high'), Medium: t('sev.medium'), Low: t('sev.low'), Info: t('sev.info') };
+      return map[sev] || sev;
+    }
+    function statusLabel(st) {
+      var map = { New: t('status.new'), Acknowledged: t('status.acknowledged'), Escalated: t('status.escalated'), Closed: t('status.closed') };
+      return map[st] || st;
+    }
+    function analystLabel(a) {
+      var map = { 'Unassigned': t('analyst.unassigned'), 'You (L1)': t('analyst.you'), 'L2 — Priya': t('analyst.priya'), 'L2 — Arjun': t('analyst.arjun'), 'IR Team': t('analyst.ir') };
+      return map[a] || a;
+    }
+    function titleLabel(ev) {
+      var evtKeys = {
+        'EVT-1001': 'evt.EVT-1001', 'EVT-1002': 'evt.EVT-1002', 'EVT-1003': 'evt.EVT-1003', 'EVT-1004': 'evt.EVT-1004',
+        'EVT-1005': 'evt.EVT-1005', 'EVT-1006': 'evt.EVT-1006', 'EVT-1007': 'evt.EVT-1007', 'EVT-1008': 'evt.EVT-1008',
+        'EVT-1009': 'evt.EVT-1009', 'EVT-1010': 'evt.EVT-1010', 'EVT-1011': 'evt.EVT-1011', 'EVT-1012': 'evt.EVT-1012',
+        'EVT-1013': 'evt.EVT-1013', 'EVT-1014': 'evt.EVT-1014', 'EVT-1015': 'evt.EVT-1015', 'EVT-1016': 'evt.EVT-1016',
+        'EVT-1017': 'evt.EVT-1017', 'EVT-1018': 'evt.EVT-1018'
+      };
+      if (evtKeys[ev.id]) return t(evtKeys[ev.id]);
+      var simKeys = ['sim.0', 'sim.1', 'sim.2', 'sim.3', 'sim.4', 'sim.5', 'sim.6', 'sim.7', 'sim.8'];
+      if (typeof ev.simIndex === 'number' && simKeys[ev.simIndex]) return t(simKeys[ev.simIndex]);
+      return ev.title;
+    }
+    function playbookText(type) {
+      var map = {
+        data_exfiltration: [t('playbook.data_exfiltration.what'), t('playbook.data_exfiltration.cause'), t('playbook.data_exfiltration.action')],
+        priv_escalation: [t('playbook.priv_escalation.what'), t('playbook.priv_escalation.cause'), t('playbook.priv_escalation.action')],
+        malware_alert: [t('playbook.malware_alert.what'), t('playbook.malware_alert.cause'), t('playbook.malware_alert.action')],
+        brute_force: [t('playbook.brute_force.what'), t('playbook.brute_force.cause'), t('playbook.brute_force.action')],
+        suspicious_process: [t('playbook.suspicious_process.what'), t('playbook.suspicious_process.cause'), t('playbook.suspicious_process.action')],
+        dns_anomaly: [t('playbook.dns_anomaly.what'), t('playbook.dns_anomaly.cause'), t('playbook.dns_anomaly.action')],
+        port_scan: [t('playbook.port_scan.what'), t('playbook.port_scan.cause'), t('playbook.port_scan.action')],
+        policy_violation: [t('playbook.policy_violation.what'), t('playbook.policy_violation.cause'), t('playbook.policy_violation.action')],
+        failed_login: [t('playbook.failed_login.what'), t('playbook.failed_login.cause'), t('playbook.failed_login.action')],
+        heartbeat: [t('playbook.heartbeat.what'), t('playbook.heartbeat.cause'), t('playbook.heartbeat.action')]
+      };
+      var parts = map[type];
+      if (parts && window.AtlasI18n) return { what: parts[0], cause: parts[1], action: parts[2] };
+      return PLAYBOOK[type] || { what: '—', cause: '—', action: '—' };
+    }
+    function reasonLabel(r) {
+      if (!window.AtlasI18n) return r.label;
+      if (r.code === 'base') return t('score.base', { type: typeLabel(r.type) });
+      if (r.code === 'success') return t('score.success');
+      if (r.code === 'occ50') return t('score.occ50', { n: r.count });
+      if (r.code === 'occ10') return t('score.occ10', { n: r.count });
+      if (r.code === 'criticalAsset') return t('score.criticalAsset');
+      if (r.code === 'knownBad') return t('score.knownBad');
+      if (r.code === 'expected') return t('score.expected');
+      return r.label;
+    }
+    var simOn = false;
     var $ = function (id) { return document.getElementById(id); };
     var queueList = $('queueList'), queueEmpty = $('queueEmpty'), queueCount = $('queueCount');
     var detailBody = $('detailBody'), sevChart = $('sevChart'), liveRegion = $('liveRegion');
 
     function relTime(ev) {
       var m = ev.minsAgo;
-      if (m < 1) return 'just now';
-      if (m < 60) return m + 'm ago';
-      return Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago';
+      if (m < 1) return t('rel.justNow');
+      if (m < 60) return t('rel.min', { m: m });
+      return t('rel.hour', { h: Math.floor(m / 60), m: m % 60 });
     }
 
     function statusOf(ev) { return (triage[ev.id] && triage[ev.id].status) || 'New'; }
@@ -270,24 +387,24 @@ if (typeof document !== 'undefined') {
       $('statOpen').textContent = s.open;
       $('statCritical').textContent = s.criticalOpen;
       $('statClosed').textContent = s.closed;
-      $('statMttr').textContent = s.mttr === null ? '—' : s.mttr + ' min';
+      $('statMttr').textContent = s.mttr === null ? '—' : t('mttr.value', { n: s.mttr });
       var max = Math.max.apply(null, SEVERITIES.map(function (k) { return s.bySeverity[k]; }).concat([1]));
       sevChart.innerHTML = SEVERITIES.map(function (sev) {
         var n = s.bySeverity[sev];
-        return '<div class="sev-row"><span class="sev-name">' + sev + '</span>' +
+        return '<div class="sev-row"><span class="sev-name">' + escapeHtml(sevLabel(sev)) + '</span>' +
           '<span class="sev-bar sev-' + sev.toLowerCase() + '" style="width:' + Math.round((n / max) * 100) + '%"></span>' +
           '<span class="sev-count">' + n + '</span></div>';
       }).join('');
-      sevChart.setAttribute('aria-label', 'Alerts by severity: ' + SEVERITIES.map(function (k) { return k + ' ' + s.bySeverity[k]; }).join(', '));
+      sevChart.setAttribute('aria-label', t('chart.aria', { list: SEVERITIES.map(function (k) { return sevLabel(k) + ' ' + s.bySeverity[k]; }).join(', ') }));
     }
 
     function renderSevFilters() {
       var wrap = $('sevFilters');
       var opts = ['all'].concat(SEVERITIES);
       wrap.innerHTML = opts.map(function (sev) {
-        var label = sev === 'all' ? 'All severities' : sev;
+        var label = sev === 'all' ? t('sev.all') : sevLabel(sev);
         var active = filters.severity === sev ? ' active' : '';
-        return '<button type="button" class="sev-chip sev-chip-' + sev.toLowerCase() + active + '" data-sev="' + sev + '" aria-pressed="' + (filters.severity === sev) + '">' + label + '</button>';
+        return '<button type="button" class="sev-chip sev-chip-' + sev.toLowerCase() + active + '" data-sev="' + sev + '" aria-pressed="' + (filters.severity === sev) + '">' + escapeHtml(label) + '</button>';
       }).join('');
       Array.prototype.forEach.call(wrap.querySelectorAll('.sev-chip'), function (btn) {
         btn.addEventListener('click', function () { filters.severity = btn.getAttribute('data-sev'); renderSevFilters(); renderQueue(); });
@@ -296,20 +413,20 @@ if (typeof document !== 'undefined') {
 
     function renderQueue() {
       var visible = filterEvents(events, triage, filters);
-      queueCount.textContent = 'Showing ' + visible.length + ' of ' + events.length + ' alerts';
+      queueCount.textContent = t('queue.count', { n: visible.length, total: events.length });
       queueEmpty.hidden = visible.length !== 0;
       queueList.innerHTML = visible.map(function (ev) {
         var sev = classifySeverity(ev);
         var st = statusOf(ev);
         var sel = ev.id === selectedId ? ' selected' : '';
-        return '<li><button type="button" class="alert-card' + sel + '" data-id="' + escapeHtml(ev.id) + '" aria-label="' + escapeHtml(ev.id + ', ' + sev + ' severity, ' + ev.title + ', status ' + st) + '">' +
-          '<span class="alert-top"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + sev + '</span>' +
+        return '<li><button type="button" class="alert-card' + sel + '" data-id="' + escapeHtml(ev.id) + '" aria-label="' + escapeHtml(t('alert.aria', { id: ev.id, sev: sevLabel(sev), title: titleLabel(ev), status: statusLabel(st) })) + '">' +
+          '<span class="alert-top"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + escapeHtml(sevLabel(sev)) + '</span>' +
           '<span class="alert-id">' + escapeHtml(ev.id) + '</span>' +
           '<span class="alert-time">' + escapeHtml(relTime(ev)) + '</span></span>' +
-          '<span class="alert-title">' + escapeHtml(ev.title) + '</span>' +
+          '<span class="alert-title">' + escapeHtml(titleLabel(ev)) + '</span>' +
           '<span class="alert-meta">' + escapeHtml(ev.host) + ' · ' + escapeHtml(ev.ip) + ' · ' + escapeHtml(ev.user) + '</span>' +
-          '<span class="alert-foot"><span class="status-tag status-' + st.toLowerCase() + '">' + st + '</span>' +
-          '<span class="alert-assignee">' + escapeHtml(assigneeOf(ev)) + '</span></span>' +
+          '<span class="alert-foot"><span class="status-tag status-' + st.toLowerCase() + '">' + escapeHtml(statusLabel(st)) + '</span>' +
+          '<span class="alert-assignee">' + escapeHtml(analystLabel(assigneeOf(ev))) + '</span></span>' +
           '</button></li>';
       }).join('');
       Array.prototype.forEach.call(queueList.querySelectorAll('.alert-card'), function (btn) {
@@ -320,13 +437,13 @@ if (typeof document !== 'undefined') {
     function actionButtons(ev) {
       var st = statusOf(ev);
       var defs = [
-        { target: 'Acknowledged', label: st === 'Closed' ? 'Reopen' : 'Acknowledge' },
-        { target: 'Escalated', label: 'Escalate to L2' },
-        { target: 'Closed', label: 'Close alert' }
+        { target: 'Acknowledged', label: st === 'Closed' ? t('action.reopen') : t('action.acknowledge') },
+        { target: 'Escalated', label: t('action.escalate') },
+        { target: 'Closed', label: t('action.close') }
       ];
       return defs.map(function (d) {
         var ok = canTransition(st, d.target);
-        return '<button type="button" class="btn action-btn" data-target="' + d.target + '"' + (ok ? '' : ' disabled title="Not available from ' + st + '"') + '>' + d.label + '</button>';
+        return '<button type="button" class="btn action-btn" data-target="' + d.target + '"' + (ok ? '' : ' disabled title="' + escapeHtml(t('action.unavailable', { status: statusLabel(st) })) + '"') + '>' + escapeHtml(d.label) + '</button>';
       }).join('');
     }
 
@@ -335,32 +452,32 @@ if (typeof document !== 'undefined') {
       if (!ev) return;
       var sev = classifySeverity(ev);
       var scored = severityScore(ev);
-      var pb = PLAYBOOK[ev.type] || { what: '—', cause: '—', action: '—' };
+      var pb = playbookText(ev.type);
       var st = statusOf(ev);
       var breakdown = scored.reasons.map(function (r) {
-        return '<li><span>' + escapeHtml(r.label) + '</span><strong>' + (r.points > 0 ? '+' : '') + r.points + '</strong></li>';
+        return '<li><span>' + escapeHtml(reasonLabel(r)) + '</span><strong>' + (r.points > 0 ? '+' : '') + r.points + '</strong></li>';
       }).join('');
       var analystOpts = ANALYSTS.map(function (a) {
-        return '<option value="' + escapeHtml(a) + '"' + (assigneeOf(ev) === a ? ' selected' : '') + '>' + escapeHtml(a) + '</option>';
+        return '<option value="' + escapeHtml(a) + '"' + (assigneeOf(ev) === a ? ' selected' : '') + '>' + escapeHtml(analystLabel(a)) + '</option>';
       }).join('');
       detailBody.innerHTML =
-        '<div class="detail-head"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + sev + ' · score ' + scored.score + '</span>' +
-        '<span class="status-tag status-' + st.toLowerCase() + '">' + st + '</span></div>' +
-        '<h3 class="detail-title">' + escapeHtml(ev.title) + '</h3>' +
-        '<p class="detail-id">' + escapeHtml(ev.id) + ' · ' + escapeHtml(TYPE_LABEL[ev.type] || ev.type) + ' · ' + escapeHtml(relTime(ev)) + '</p>' +
+        '<div class="detail-head"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + escapeHtml(t('detail.sevScore', { sev: sevLabel(sev), n: scored.score })) + '</span>' +
+        '<span class="status-tag status-' + st.toLowerCase() + '">' + escapeHtml(statusLabel(st)) + '</span></div>' +
+        '<h3 class="detail-title">' + escapeHtml(titleLabel(ev)) + '</h3>' +
+        '<p class="detail-id">' + escapeHtml(ev.id) + ' · ' + escapeHtml(typeLabel(ev.type)) + ' · ' + escapeHtml(relTime(ev)) + '</p>' +
         '<dl class="indicators">' +
-        '<div><dt>Host</dt><dd>' + escapeHtml(ev.host) + (ev.asset === 'critical' ? ' (critical asset)' : '') + '</dd></div>' +
-        '<div><dt>Source IP</dt><dd>' + escapeHtml(ev.ip) + (ev.knownBad ? ' (known-bad)' : '') + '</dd></div>' +
-        '<div><dt>Account</dt><dd>' + escapeHtml(ev.user) + '</dd></div>' +
-        '<div><dt>Occurrences</dt><dd>' + ev.count + '</dd></div>' +
-        '<div><dt>Outcome</dt><dd>' + (ev.success ? 'Action succeeded' : 'Blocked / failed') + '</dd></div>' +
+        '<div><dt>' + escapeHtml(t('detail.host')) + '</dt><dd>' + escapeHtml(ev.host) + (ev.asset === 'critical' ? escapeHtml(t('detail.criticalAssetSuffix')) : '') + '</dd></div>' +
+        '<div><dt>' + escapeHtml(t('detail.sourceIp')) + '</dt><dd>' + escapeHtml(ev.ip) + (ev.knownBad ? escapeHtml(t('detail.knownBadSuffix')) : '') + '</dd></div>' +
+        '<div><dt>' + escapeHtml(t('detail.account')) + '</dt><dd>' + escapeHtml(ev.user) + '</dd></div>' +
+        '<div><dt>' + escapeHtml(t('detail.occurrences')) + '</dt><dd>' + ev.count + '</dd></div>' +
+        '<div><dt>' + escapeHtml(t('detail.outcome')) + '</dt><dd>' + escapeHtml(ev.success ? t('detail.outcomeSuccess') : t('detail.outcomeBlocked')) + '</dd></div>' +
         '</dl>' +
-        '<p class="log-line"><span>Raw log (simulated)</span><code>' + escapeHtml(ev.log) + '</code></p>' +
-        '<h4>What happened</h4><p>' + escapeHtml(pb.what) + '</p>' +
-        '<h4>Likely cause</h4><p>' + escapeHtml(pb.cause) + '</p>' +
-        '<h4>Recommended action</h4><p>' + escapeHtml(pb.action) + '</p>' +
-        '<h4>Severity breakdown</h4><ul class="breakdown">' + breakdown + '<li class="breakdown-total"><span>Total</span><strong>' + scored.score + ' → ' + sev + '</strong></li></ul>' +
-        '<div class="triage-actions"><label class="field"><span>Assign to</span><select id="assignSelect">' + analystOpts + '</select></label>' +
+        '<p class="log-line"><span>' + escapeHtml(t('detail.rawLog')) + '</span><code>' + escapeHtml(ev.log) + '</code></p>' +
+        '<h4>' + escapeHtml(t('detail.what')) + '</h4><p>' + escapeHtml(pb.what) + '</p>' +
+        '<h4>' + escapeHtml(t('detail.cause')) + '</h4><p>' + escapeHtml(pb.cause) + '</p>' +
+        '<h4>' + escapeHtml(t('detail.action')) + '</h4><p>' + escapeHtml(pb.action) + '</p>' +
+        '<h4>' + escapeHtml(t('detail.breakdown')) + '</h4><ul class="breakdown">' + breakdown + '<li class="breakdown-total"><span>' + escapeHtml(t('detail.total')) + '</span><strong>' + scored.score + ' → ' + escapeHtml(sevLabel(sev)) + '</strong></li></ul>' +
+        '<div class="triage-actions"><label class="field"><span>' + escapeHtml(t('detail.assignTo')) + '</span><select id="assignSelect">' + analystOpts + '</select></label>' +
         '<div class="action-row">' + actionButtons(ev) + '</div>' +
         '<p class="triage-note" id="triageNote" aria-live="polite"></p></div>';
 
@@ -369,14 +486,14 @@ if (typeof document !== 'undefined') {
         triage[ev.id].assignee = e.target.value;
         save(LS_TRIAGE, triage);
         renderQueue();
-        $('triageNote').textContent = 'Assigned to ' + e.target.value + '.';
+        $('triageNote').textContent = t('note.assigned', { name: analystLabel(e.target.value) });
       });
       Array.prototype.forEach.call(detailBody.querySelectorAll('.action-btn'), function (btn) {
         btn.addEventListener('click', function () {
           var target = btn.getAttribute('data-target');
           var res = applyTransition(statusOf(ev), target);
           var note = $('triageNote');
-          if (!res.ok) { note.textContent = res.error; return; }
+          if (!res.ok) { note.textContent = t('error.transition', { from: statusLabel(statusOf(ev)), to: statusLabel(target) }); return; }
           triage[ev.id] = triage[ev.id] || {};
           triage[ev.id].status = res.status;
           if (res.status === 'Closed' && typeof triage[ev.id].closeMins !== 'number') {
@@ -388,8 +505,8 @@ if (typeof document !== 'undefined') {
           save(LS_TRIAGE, triage);
           renderStats(); renderQueue(); renderDetail();
           var fresh = $('triageNote');
-          if (fresh) fresh.textContent = ev.id + ' is now ' + res.status + '.';
-          liveRegion.textContent = ev.id + ' moved to ' + res.status + '.';
+          if (fresh) fresh.textContent = t('note.now', { id: ev.id, status: statusLabel(res.status) });
+          liveRegion.textContent = t('live.moved', { id: ev.id, status: statusLabel(res.status) });
         });
       });
     }
@@ -406,7 +523,8 @@ if (typeof document !== 'undefined') {
     function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
     function spawnSimEvent() {
-      var tpl = pick(SIM_POOL);
+      var tplIndex = Math.floor(Math.random() * SIM_POOL.length);
+      var tpl = SIM_POOL[tplIndex];
       simSeq++;
       var ev = {
         id: 'EVT-' + simSeq,
@@ -421,23 +539,28 @@ if (typeof document !== 'undefined') {
         knownBad: !!tpl.knownBad,
         expected: !!tpl.expected,
         title: tpl.title,
-        log: 'Simulated event stream — ' + (TYPE_LABEL[tpl.type] || tpl.type) + ' on ' + pick(tpl.hosts)
+        simIndex: tplIndex,
+        log: ''
       };
-      ev.log = 'Simulated event stream — ' + (TYPE_LABEL[tpl.type] || tpl.type) + ' on ' + ev.host;
+      ev.log = t('sim.log', { type: typeLabel(tpl.type), host: ev.host });
       simEvents.unshift(ev);
       simEvents = simEvents.slice(0, 30);
       save(LS_SIM, simEvents);
       events = simEvents.concat(SEED_EVENTS);
       renderStats(); renderQueue();
       var sev = classifySeverity(ev);
-      liveRegion.textContent = 'New ' + sev + ' alert: ' + ev.title + ' on ' + ev.host + '.';
+      liveRegion.textContent = t('live.newAlert', { sev: sevLabel(sev), title: titleLabel(ev), host: ev.host });
     }
 
     function setSim(on) {
+      simOn = on;
       var btn = $('simToggle');
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.textContent = on ? '⏸ Pause simulation' : '▶ Run simulation';
-      if (on && !simTimer) {
+      btn.textContent = on ? t('sim.pause') : t('sim.run');
+      if (on) {
+        /* Single interval invariant: always clear any existing timer first,
+           so language switches or repeated toggles can never duplicate it. */
+        if (simTimer) { clearInterval(simTimer); simTimer = null; }
         spawnSimEvent();
         simTimer = setInterval(spawnSimEvent, 5000);
       } else if (!on && simTimer) {
@@ -448,11 +571,20 @@ if (typeof document !== 'undefined') {
 
     /* Wire up */
     var typeFilter = $('typeFilter');
-    Object.keys(TYPE_LABEL).forEach(function (k) {
-      var o = document.createElement('option');
-      o.value = k; o.textContent = TYPE_LABEL[k];
-      typeFilter.appendChild(o);
-    });
+    function renderTypeOptions() {
+      var current = typeFilter.value || 'all';
+      typeFilter.innerHTML = '';
+      var allOpt = document.createElement('option');
+      allOpt.value = 'all'; allOpt.textContent = t('type.all');
+      typeFilter.appendChild(allOpt);
+      Object.keys(TYPE_LABEL).forEach(function (k) {
+        var o = document.createElement('option');
+        o.value = k; o.textContent = typeLabel(k);
+        typeFilter.appendChild(o);
+      });
+      typeFilter.value = current;
+    }
+    renderTypeOptions();
     typeFilter.addEventListener('change', function () { filters.type = typeFilter.value; renderQueue(); });
     $('statusFilter').addEventListener('change', function (e) { filters.status = e.target.value; renderQueue(); });
     $('searchInput').addEventListener('input', function (e) { filters.search = e.target.value; renderQueue(); });
@@ -463,9 +595,19 @@ if (typeof document !== 'undefined') {
       events = SEED_EVENTS.slice();
       selectedId = null;
       save(LS_TRIAGE, triage); save(LS_SIM, simEvents);
-      detailBody.innerHTML = '<p class="detail-placeholder">Queue reset to the start of the shift. Select an alert to begin triage.</p>';
+      detailBody.innerHTML = '<p class="detail-placeholder">' + escapeHtml(t('detail.placeholderReset')) + '</p>';
       renderStats(); renderQueue();
-      liveRegion.textContent = 'Queue reset.';
+      liveRegion.textContent = t('live.reset');
+    });
+
+    document.addEventListener('atlas:langchange', function () {
+      renderTypeOptions();
+      renderSevFilters();
+      renderStats();
+      renderQueue();
+      if (selectedId) renderDetail();
+      var btn = $('simToggle');
+      if (btn) btn.textContent = simOn ? t('sim.pause') : t('sim.run');
     });
 
     renderSevFilters();

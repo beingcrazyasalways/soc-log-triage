@@ -1,28 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https:; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="SOC Log Triage Console — a front-end simulation of security operations triage: classify alerts by severity, work the queue, acknowledge, escalate and close. All data fictional." />
-  <title>The Watchtower · SOC Log Triage Console — Workshop No. 9 | The Builder's Atlas</title>
+  <meta name="description" data-i18n-meta="meta.description" content="SOC Log Triage Console — a front-end simulation of security operations triage: classify alerts by severity, work the queue, acknowledge, escalate and close. All data fictional." />
+  <title data-i18n-meta="meta.title">The Watchtower · SOC Log Triage Console — Workshop No. 9 | The Builder's Atlas</title>
+  <link rel="canonical" href="https://beingcrazyasalways.github.io/soc-log-triage/" />
+  <link rel="alternate" hreflang="en" href="https://beingcrazyasalways.github.io/soc-log-triage/?lang=en" />
+  <link rel="alternate" hreflang="ja" href="https://beingcrazyasalways.github.io/soc-log-triage/?lang=ja" />
+  <link rel="alternate" hreflang="x-default" href="https://beingcrazyasalways.github.io/soc-log-triage/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" data-i18n-meta="meta.ogLocale" content="en_US" />
+  <meta property="og:title" data-i18n-meta="meta.ogTitle" content="The Watchtower · SOC Log Triage Console" />
+  <meta property="og:description" data-i18n-meta="meta.ogDescription" content="Front-end simulation: score security alerts by severity, work the queue, acknowledge, escalate and close. All data fictional." />
+  <meta property="og:url" content="https://beingcrazyasalways.github.io/soc-log-triage/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" data-i18n-meta="meta.twTitle" content="The Watchtower · SOC Log Triage Console" />
+  <meta name="twitter:description" data-i18n-meta="meta.twDescription" content="Front-end simulation: score security alerts by severity, work the queue, acknowledge, escalate and close. All data fictional." />
+  <script type="application/ld+json" id="ld-app">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SOC Log Triage Console","applicationCategory":"SecurityApplication","operatingSystem":"Web","inLanguage":"en","author":{"@type":"Person","name":"Suryansh Thakur"},"description":"Front-end simulation of SOC triage: score security alerts by severity, work the queue, acknowledge, escalate and close. All data fictional.","url":"https://beingcrazyasalways.github.io/soc-log-triage/"}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <script src="theme-init.js?v=2"></script>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <script src="theme-init.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body class="workshop workshop-9">
-  <a class="skip-link" href="#main">Skip to main content</a>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to main content</a>
 
   <div class="atlas-strip">
-    <a class="atlas-brand" rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects" aria-label="Back to The Builder's Atlas portfolio">
+    <a class="atlas-brand" rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects" aria-label="Back to The Builder's Atlas portfolio" data-i18n-attr="aria-label:strip.brandAria">
       <span class="compass" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="16.5"></circle><path d="M20 1.5v5M20 33.5v5M1.5 20h5M33.5 20h5"></path><text x="20" y="24.5" text-anchor="middle">ST</text></svg></span>
-      <span class="atlas-strip-text">Workshop No. 9 — a Suryansh Thakur build · Part of The Builder's Atlas</span>
+      <span class="atlas-strip-text" data-i18n="strip.text">Workshop No. 9 — a Suryansh Thakur build · Part of The Builder's Atlas</span>
     </a>
     <span class="atlas-strip-actions">
-      <a class="atlas-back" rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects">← Back to the Atlas</a>
-      <button type="button" class="theme-toggle" id="atlasThemeToggle" aria-pressed="false">◐ Theme</button>
+      <a class="atlas-back" rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects" data-i18n="strip.back">← Back to the Atlas</a>
+      <span class="lang-switch" role="group" data-i18n-attr="aria-label:common.language" aria-label="Language"><button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button><button type="button" class="lang-btn" data-lang="ja" aria-pressed="false">日本語</button></span>
+      <button type="button" class="theme-toggle" id="atlasThemeToggle" aria-pressed="false">◐ <span data-i18n="common.theme">Theme</span></button>
     </span>
   </div>
 
@@ -42,86 +56,87 @@
       </div>
       <div>
         <p class="brand-name">SOC <span>TRIAGE</span></p>
-        <p class="brand-workshop">The Watchtower · Workshop No. 9</p>
-        <p class="brand-sub">Security log triage console</p>
+        <p class="brand-workshop" data-i18n="brand.workshop">The Watchtower · Workshop No. 9</p>
+        <p class="brand-sub" data-i18n="brand.sub">Security log triage console</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <span class="demo-pill">Simulation · fictional data</span>
-      <button type="button" class="btn btn-ghost btn-small" id="simToggle" aria-pressed="false">▶ Run simulation</button>
-      <button type="button" class="btn btn-ghost btn-small" id="resetBtn">Reset queue</button>
+      <span class="demo-pill" data-i18n="demo.pill">Simulation · fictional data</span>
+      <button type="button" class="btn btn-ghost btn-small" id="simToggle" aria-pressed="false" data-i18n="sim.run">▶ Run simulation</button>
+      <button type="button" class="btn btn-ghost btn-small" id="resetBtn" data-i18n="btn.reset">Reset queue</button>
     </div>
   </header>
 
   <main id="main">
-    <section class="masthead" aria-label="Workshop introduction">
-      <p class="masthead-eyebrow">Workshop No. 9 · The Builder's Atlas · Cybersecurity</p>
-      <h1 class="stamp-title">The Watchtower</h1>
-      <p class="masthead-sub">A SOC analyst's shift, simulated: security events stream in, each one is scored and classified by severity, and you work the queue — acknowledge, escalate, close. Built to show the triage workflow behind my cybersecurity training: log analysis, prioritisation, and calm escalation.</p>
-      <p class="masthead-honest">Front-end simulation — every host, IP and alert here is fictional sample data generated in your browser. No real logs, no live SIEM, nothing leaves this page. Triage decisions are saved locally on your device.</p>
+    <section class="masthead" aria-label="Workshop introduction" data-i18n-attr="aria-label:masthead.aria">
+      <p class="masthead-eyebrow" data-i18n="masthead.eyebrow">Workshop No. 9 · The Builder's Atlas · Cybersecurity</p>
+      <h1 class="stamp-title" data-i18n="masthead.title">The Watchtower</h1>
+      <p class="masthead-sub" data-i18n="masthead.sub">A SOC analyst's shift, simulated: security events stream in, each one is scored and classified by severity, and you work the queue — acknowledge, escalate, close. Built to show the triage workflow behind my cybersecurity training: log analysis, prioritisation, and calm escalation.</p>
+      <p class="masthead-honest" data-i18n="masthead.honest">Front-end simulation — every host, IP and alert here is fictional sample data generated in your browser. No real logs, no live SIEM, nothing leaves this page. Triage decisions are saved locally on your device.</p>
     </section>
 
-    <section class="stats" aria-label="Queue statistics">
-      <div class="stat"><span class="stat-num" id="statOpen">–</span><span class="stat-lbl">Open alerts</span></div>
-      <div class="stat stat-critical"><span class="stat-num" id="statCritical">–</span><span class="stat-lbl">Critical open</span></div>
-      <div class="stat"><span class="stat-num" id="statClosed">–</span><span class="stat-lbl">Closed this shift</span></div>
-      <div class="stat"><span class="stat-num" id="statMttr">–</span><span class="stat-lbl">Avg. time to close</span></div>
+    <section class="stats" aria-label="Queue statistics" data-i18n-attr="aria-label:stats.aria">
+      <div class="stat"><span class="stat-num" id="statOpen">–</span><span class="stat-lbl" data-i18n="stats.open">Open alerts</span></div>
+      <div class="stat stat-critical"><span class="stat-num" id="statCritical">–</span><span class="stat-lbl" data-i18n="stats.critical">Critical open</span></div>
+      <div class="stat"><span class="stat-num" id="statClosed">–</span><span class="stat-lbl" data-i18n="stats.closed">Closed this shift</span></div>
+      <div class="stat"><span class="stat-num" id="statMttr">–</span><span class="stat-lbl" data-i18n="stats.mttr">Avg. time to close</span></div>
       <div class="stat stat-chart">
-        <span class="stat-lbl">Alerts by severity</span>
+        <span class="stat-lbl" data-i18n="stats.bySeverity">Alerts by severity</span>
         <div class="sev-chart" id="sevChart" role="img" aria-label="Bar chart of alert counts by severity"></div>
       </div>
     </section>
 
-    <section class="toolbar" aria-label="Filter the alert queue">
-      <div class="sev-filters" role="group" aria-label="Filter by severity" id="sevFilters"></div>
+    <section class="toolbar" aria-label="Filter the alert queue" data-i18n-attr="aria-label:toolbar.aria">
+      <div class="sev-filters" role="group" aria-label="Filter by severity" id="sevFilters" data-i18n-attr="aria-label:toolbar.sevAria"></div>
       <div class="toolbar-fields">
-        <label class="field"><span>Status</span>
+        <label class="field"><span data-i18n="toolbar.status">Status</span>
           <select id="statusFilter">
-            <option value="all">All statuses</option>
-            <option value="New">New</option>
-            <option value="Acknowledged">Acknowledged</option>
-            <option value="Escalated">Escalated</option>
-            <option value="Closed">Closed</option>
+            <option value="all" data-i18n="status.all">All statuses</option>
+            <option value="New" data-i18n="status.new">New</option>
+            <option value="Acknowledged" data-i18n="status.acknowledged">Acknowledged</option>
+            <option value="Escalated" data-i18n="status.escalated">Escalated</option>
+            <option value="Closed" data-i18n="status.closed">Closed</option>
           </select>
         </label>
-        <label class="field"><span>Event type</span>
-          <select id="typeFilter"><option value="all">All types</option></select>
+        <label class="field"><span data-i18n="toolbar.type">Event type</span>
+          <select id="typeFilter"><option value="all" data-i18n="type.all">All types</option></select>
         </label>
-        <label class="field field-search"><span>Search host, IP, user…</span>
-          <input type="search" id="searchInput" placeholder="e.g. WS-104, 203.0.113, admin" autocomplete="off" />
+        <label class="field field-search"><span data-i18n="toolbar.search">Search host, IP, user…</span>
+          <input type="search" id="searchInput" placeholder="e.g. WS-104, 203.0.113, admin" autocomplete="off" data-i18n-attr="placeholder:toolbar.searchPh" />
         </label>
       </div>
       <p class="queue-count" id="queueCount" aria-live="polite"></p>
     </section>
 
     <div class="console-grid">
-      <section class="queue" aria-label="Alert queue">
-        <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> Alert queue <span class="panel-hint">newest first · click an alert to triage</span></h2>
+      <section class="queue" aria-label="Alert queue" data-i18n-attr="aria-label:queue.aria">
+        <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> <span data-i18n="queue.title">Alert queue</span> <span class="panel-hint" data-i18n="queue.hint">newest first · click an alert to triage</span></h2>
         <ul class="queue-list" id="queueList"></ul>
-        <p class="queue-empty" id="queueEmpty" hidden>No alerts match these filters. Loosen a filter — or run the simulation and wait for the next blip.</p>
+        <p class="queue-empty" id="queueEmpty" hidden data-i18n="queue.empty">No alerts match these filters. Loosen a filter — or run the simulation and wait for the next blip.</p>
       </section>
 
-      <aside class="detail" id="detailPanel" aria-label="Alert detail and triage actions">
-        <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> Triage desk</h2>
+      <aside class="detail" id="detailPanel" aria-label="Alert detail and triage actions" data-i18n-attr="aria-label:detail.aria">
+        <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> <span data-i18n="detail.title">Triage desk</span></h2>
         <div id="detailBody">
-          <p class="detail-placeholder">Select an alert from the queue. You'll see what happened, the likely cause, and the recommended next action — then acknowledge, escalate or close it like an L1 analyst would.</p>
+          <p class="detail-placeholder" data-i18n="detail.placeholder">Select an alert from the queue. You'll see what happened, the likely cause, and the recommended next action — then acknowledge, escalate or close it like an L1 analyst would.</p>
         </div>
       </aside>
     </div>
 
-    <section class="howto" aria-label="How severity is decided">
-      <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> How the Watchtower scores severity</h2>
-      <p>Every event gets a transparent score — no black box. A base score per event type (privilege escalation starts high, a heartbeat starts at zero), then modifiers: <strong>+20</strong> if the action succeeded, <strong>+15</strong> at 50+ occurrences (<strong>+10</strong> at 10+), <strong>+15</strong> on a critical asset, <strong>+10</strong> from a known-bad IP, <strong>−10</strong> if the activity is expected/allow-listed. Scores map to Critical (70+), High (50+), Medium (30+), Low (10+) and Info. Open any alert to see its exact scoring breakdown.</p>
+    <section class="howto" aria-label="How severity is decided" data-i18n-attr="aria-label:howto.aria">
+      <h2 class="panel-title"><span class="panel-dot" aria-hidden="true"></span> <span data-i18n="howto.title">How the Watchtower scores severity</span></h2>
+      <p data-i18n-html="howto.body">Every event gets a transparent score — no black box. A base score per event type (privilege escalation starts high, a heartbeat starts at zero), then modifiers: <strong>+20</strong> if the action succeeded, <strong>+15</strong> at 50+ occurrences (<strong>+10</strong> at 10+), <strong>+15</strong> on a critical asset, <strong>+10</strong> from a known-bad IP, <strong>−10</strong> if the activity is expected/allow-listed. Scores map to Critical (70+), High (50+), Medium (30+), Low (10+) and Info. Open any alert to see its exact scoring breakdown.</p>
     </section>
   </main>
 
   <footer class="atlas-footer">
-    <p class="atlas-footer-main">Built by Suryansh Thakur — front-end demo, runs entirely in your browser. Part of The Builder's Atlas.</p>
-    <p class="atlas-links"><a rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects">Portfolio — The Builder's Atlas</a> · <a rel="noopener noreferrer" href="https://github.com/beingcrazyasalways/soc-log-triage">GitHub repository</a></p>
-    <p class="palette-dots" aria-label="Palette: Ink Black #0B0C0E, Bone #EDE9E1, Radar Green #4FC98A (dark) / #1F7A4D (light)"><span class="dot-swatch sw-bg" title="Ink Black #0B0C0E / Paper #FAF8F3"></span><span class="dot-swatch sw-text" title="Bone #EDE9E1 / Ink #17181A"></span><span class="dot-swatch sw-accent" title="Radar Green dark #4FC98A"></span><span class="dot-swatch sw-accent-text" title="Radar Green light #1F7A4D"></span><span class="palette-note">Radar Green · Midnight / Daylight Atlas</span></p>
+    <p class="atlas-footer-main" data-i18n="footer.main">Built by Suryansh Thakur — front-end demo, runs entirely in your browser. Part of The Builder's Atlas.</p>
+    <p class="atlas-links"><a rel="noopener noreferrer" href="https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects" data-i18n="footer.portfolio">Portfolio — The Builder's Atlas</a> · <a rel="noopener noreferrer" href="https://github.com/beingcrazyasalways/soc-log-triage" data-i18n="footer.github">GitHub repository</a></p>
+    <p class="palette-dots" aria-label="Palette: Ink Black #0B0C0E, Bone #EDE9E1, Radar Green #4FC98A (dark) / #1F7A4D (light)" data-i18n-attr="aria-label:footer.paletteAria"><span class="dot-swatch sw-bg" title="Ink Black #0B0C0E / Paper #FAF8F3" data-i18n-attr="title:pal.bg"></span><span class="dot-swatch sw-text" title="Bone #EDE9E1 / Ink #17181A" data-i18n-attr="title:pal.text"></span><span class="dot-swatch sw-accent" title="Radar Green dark #4FC98A" data-i18n-attr="title:pal.accent"></span><span class="dot-swatch sw-accent-text" title="Radar Green light #1F7A4D" data-i18n-attr="title:pal.accentText"></span><span class="palette-note" data-i18n="pal.note">Radar Green · Midnight / Daylight Atlas</span></p>
   </footer>
 
   <p class="sr-only" id="liveRegion" aria-live="polite"></p>
-  <script src="app.js?v=2"></script>
+  <script src="i18n.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

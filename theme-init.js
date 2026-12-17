@@ -8,14 +8,34 @@
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
   }
+  /* Early language: ?lang= -> stored 'atlas-lang' -> navigator ja -> en.
+     Sets html lang/data-lang before first paint; i18n.js reads data-lang. */
+  try {
+    var lang = 'en';
+    var q = new URLSearchParams(location.search).get('lang');
+    if (q === 'ja' || q === 'en') { lang = q; try { localStorage.setItem('atlas-lang', q); } catch (e) {} }
+    else {
+      var s = null; try { s = localStorage.getItem('atlas-lang'); } catch (e) {}
+      if (s === 'ja' || s === 'en') lang = s;
+      else if ((navigator.language || '').toLowerCase().indexOf('ja') === 0) lang = 'ja';
+    }
+    document.documentElement.setAttribute('lang', lang);
+    document.documentElement.setAttribute('data-lang', lang);
+  } catch (e) { /* keep en */ }
   function bind() {
     var b = document.getElementById('atlasThemeToggle');
     if (!b) return;
     function sync() {
       var cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
       b.setAttribute('aria-pressed', cur === 'light' ? 'true' : 'false');
-      b.setAttribute('aria-label', 'Theme: ' + cur + '. Activate to switch theme.');
+      var ja = document.documentElement.getAttribute('data-lang') === 'ja';
+      var curLabel = ja ? (cur === 'light' ? 'ライト' : 'ダーク') : cur;
+      var label = 'Theme: ' + cur + '. Activate to switch theme.';
+      if (window.AtlasI18n) label = window.AtlasI18n.t('common.themeState', { cur: curLabel });
+      else if (ja) label = 'テーマ：' + curLabel + '。テーマを切り替えるには実行してください。';
+      b.setAttribute('aria-label', label);
     }
+    document.addEventListener('atlas:langchange', sync);
     b.addEventListener('click', function () {
       var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', next);

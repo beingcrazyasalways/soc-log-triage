@@ -25,3 +25,9 @@ Every alert shows its full scoring breakdown — no black box.
 Vanilla HTML/CSS/JS, no build step, no trackers, no network calls. Dual Midnight/Daylight Atlas themes, responsive from phones to TV-sized screens, keyboard accessible, `prefers-reduced-motion` respected. All dynamic text is HTML-escaped before rendering.
 
 Part of [The Builder's Atlas](https://beingcrazyasalways.github.io/Suryansh-Portfolio/#projects) — Suryansh Thakur's playable portfolio.
+
+## Languages / 言語
+
+This demo is available in English and Japanese. Use the EN / 日本語 switcher in the top strip, or open it with `?lang=ja` (Japanese) / `?lang=en` (English); the choice is remembered in your browser. Severity and status labels, event types, scoring reasons, playbooks (what happened / likely cause / recommended action), filters, stats and simulation announcements follow the selected language, while canonical severity/status/type IDs stay English internally. Search matches localized labels as well as canonical IDs, hosts and IPs. All data is fictional simulation data.
+
+このデモは英語と日本語で利用できます。上部の EN／日本語 スイッチャーを使うか、`?lang=ja`（日本語）／`?lang=en`（英語）で開いてください。選択はブラウザに記憶されます。重要度とステータスのラベル、イベントタイプ、スコアリング理由、プレイブック（何が起きたか／考えられる原因／推奨される対応）、フィルター、統計、シミュレーション通知は選択した言語に従い、内部の重要度／ステータス／タイプIDは英語のままです。検索はローカライズされたラベルに加え、ID、ホスト、IPにも一致します。データはすべて架空のシミュレーションデータです。

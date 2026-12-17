@@ -217,3 +217,19 @@ main{max-width:1100px;margin:0 auto;padding:10px 20px 30px}
   html{scroll-behavior:auto}
   *{transition:none !important}
 }
+
+/* ---------- i18n (EN/JA) ---------- */
+.lang-switch{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px}
+.lang-btn{min-height:44px;min-width:44px;padding:7px 13px;background:transparent;color:var(--text);border:1px solid transparent;border-radius:999px;font:600 .85rem "Inter",system-ui,sans-serif;cursor:pointer}
+.lang-btn[aria-pressed="true"]{background:var(--accent);color:#0B0C0E;border-color:var(--accent)}
+.lang-btn:hover{border-color:var(--accent)}
+html[data-lang="ja"] body{font-family:"Inter","Noto Sans JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif}
+html[data-lang="ja"] h1,html[data-lang="ja"] h2,html[data-lang="ja"] h3,html[data-lang="ja"] h4,html[data-lang="ja"] .brand-name,html[data-lang="ja"] .stat-num,html[data-lang="ja"] .alert-id,html[data-lang="ja"] .detail-id{font-family:"JetBrains Mono","Noto Sans JP",monospace}
+html[data-lang="ja"] body,html[data-lang="ja"] h1,html[data-lang="ja"] h2,html[data-lang="ja"] h3{overflow-wrap:anywhere;word-break:normal;line-break:strict}
+html[data-lang="ja"] .masthead-eyebrow,html[data-lang="ja"] .sev-tag{text-transform:none;letter-spacing:.02em}
+.atlas-strip-actions{flex-wrap:wrap}
+@media (max-width:560px){.lang-btn{padding:7px 9px}.toolbar-fields{flex-wrap:wrap}}
+
+/* Fixed-size switcher + reserved space: no FOUC/layout shift on language change */
+.lang-switch{height:52px;flex:none}.lang-btn{height:44px;flex:none}
+#queueList{min-height:12rem}#detailBody{min-height:10rem}#sevChart{min-height:6rem}
