@@ -1,0 +1,476 @@
+'use strict';
+/* SOC Log Triage Console — The Watchtower (Workshop No. 9)
+   Front-end simulation. All events, hosts and IPs are fictional.
+   Pure logic (scoring, state machine, filtering, stats) is exported
+   for Node tests; DOM code only runs in the browser. */
+
+/* ---------- Pure logic ---------- */
+
+var TYPE_BASE = {
+  data_exfiltration: 55,
+  priv_escalation: 50,
+  malware_alert: 45,
+  brute_force: 40,
+  suspicious_process: 35,
+  dns_anomaly: 30,
+  port_scan: 25,
+  policy_violation: 20,
+  failed_login: 15,
+  heartbeat: 0
+};
+
+var TYPE_LABEL = {
+  data_exfiltration: 'Data exfiltration attempt',
+  priv_escalation: 'Privilege escalation attempt',
+  malware_alert: 'Malware alert',
+  brute_force: 'Brute-force login burst',
+  suspicious_process: 'Suspicious process',
+  dns_anomaly: 'DNS anomaly',
+  port_scan: 'Port scan',
+  policy_violation: 'Policy violation',
+  failed_login: 'Failed logins',
+  heartbeat: 'Agent heartbeat'
+};
+
+var SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Info'];
+
+function severityScore(ev) {
+  var score = TYPE_BASE[ev.type] || 0;
+  var reasons = [{ label: (TYPE_LABEL[ev.type] || ev.type) + ' base', points: score }];
+  if (ev.success) { score += 20; reasons.push({ label: 'Action succeeded', points: 20 }); }
+  if (ev.count >= 50) { score += 15; reasons.push({ label: ev.count + ' occurrences (50+)', points: 15 }); }
+  else if (ev.count >= 10) { score += 10; reasons.push({ label: ev.count + ' occurrences (10+)', points: 10 }); }
+  if (ev.asset === 'critical') { score += 15; reasons.push({ label: 'Critical asset', points: 15 }); }
+  if (ev.knownBad) { score += 10; reasons.push({ label: 'Known-bad source IP', points: 10 }); }
+  if (ev.expected) { score -= 10; reasons.push({ label: 'Expected / allow-listed activity', points: -10 }); }
+  return { score: Math.max(score, 0), reasons: reasons };
+}
+
+function classifySeverity(ev) {
+  var s = severityScore(ev).score;
+  if (s >= 70) return 'Critical';
+  if (s >= 50) return 'High';
+  if (s >= 30) return 'Medium';
+  if (s >= 10) return 'Low';
+  return 'Info';
+}
+
+/* Triage state machine: New -> Acknowledged -> Escalated -> Closed,
+   with reopen from Closed back to Acknowledged. */
+var TRANSITIONS = {
+  New: ['Acknowledged', 'Escalated'],
+  Acknowledged: ['Escalated', 'Closed'],
+  Escalated: ['Closed'],
+  Closed: ['Acknowledged']
+};
+
+function canTransition(from, to) {
+  return (TRANSITIONS[from] || []).indexOf(to) !== -1;
+}
+
+function applyTransition(currentStatus, targetStatus) {
+  if (!canTransition(currentStatus, targetStatus)) {
+    return { ok: false, status: currentStatus, error: 'Cannot move from ' + currentStatus + ' to ' + targetStatus };
+  }
+  return { ok: true, status: targetStatus };
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function filterEvents(events, triage, filters) {
+  var q = (filters.search || '').trim().toLowerCase();
+  return events.filter(function (ev) {
+    var st = (triage[ev.id] && triage[ev.id].status) || 'New';
+    if (filters.severity && filters.severity !== 'all' && classifySeverity(ev) !== filters.severity) return false;
+    if (filters.status && filters.status !== 'all' && st !== filters.status) return false;
+    if (filters.type && filters.type !== 'all' && ev.type !== filters.type) return false;
+    if (q) {
+      var hay = [ev.id, ev.host, ev.ip, ev.user, TYPE_LABEL[ev.type] || ev.type, ev.title].join(' ').toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function computeStats(events, triage) {
+  var open = 0, criticalOpen = 0, closed = 0, closeMinutes = [];
+  var bySeverity = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 };
+  events.forEach(function (ev) {
+    var t = triage[ev.id] || {};
+    var st = t.status || 'New';
+    bySeverity[classifySeverity(ev)]++;
+    if (st === 'Closed') {
+      closed++;
+      if (typeof t.closeMins === 'number') closeMinutes.push(t.closeMins);
+    } else {
+      open++;
+      if (classifySeverity(ev) === 'Critical') criticalOpen++;
+    }
+  });
+  var mttr = closeMinutes.length
+    ? Math.round(closeMinutes.reduce(function (a, b) { return a + b; }, 0) / closeMinutes.length)
+    : null;
+  return { open: open, criticalOpen: criticalOpen, closed: closed, mttr: mttr, bySeverity: bySeverity, total: events.length };
+}
+
+/* ---------- Fictional data ---------- */
+
+var PLAYBOOK = {
+  data_exfiltration: {
+    what: 'A large outbound transfer to an external address was flagged mid-stream and throttled by the egress monitor.',
+    cause: 'Could be a compromised account staging data out, or a misconfigured backup job pointing at the wrong destination.',
+    action: 'Escalate to L2/IR immediately. Preserve the host for forensics, note the destination and byte count, and do not close until IR confirms whether data left the network.'
+  },
+  priv_escalation: {
+    what: 'An account attempted to gain elevated privileges outside the approved change window.',
+    cause: 'Credential misuse, a vulnerable service account, or an admin doing undocumented work. Success flags make this urgent.',
+    action: 'Acknowledge and verify with the account owner. If unconfirmed, escalate, force a password reset, and review the host\'s recent logons.'
+  },
+  malware_alert: {
+    what: 'Endpoint protection detected and quarantined a malicious file or process.',
+    cause: 'Phishing attachment, drive-by download, or removable media. Quarantine success lowers — but does not remove — the risk.',
+    action: 'Confirm quarantine held, check for sibling files and persistence, then close with notes or escalate if execution succeeded.'
+  },
+  brute_force: {
+    what: 'A burst of rapid failed logins against one account from a single source.',
+    cause: 'Password spraying or credential stuffing. Check whether any attempt succeeded — that changes everything.',
+    action: 'Block/throttle the source, verify no successful logon followed, and prompt the user for MFA confirmation.'
+  },
+  suspicious_process: {
+    what: 'An unusual process tree was observed (e.g. an office app spawning a shell).',
+    cause: 'Macro malware, LOLBin abuse, or a legitimate admin script. Parent process and command line decide.',
+    action: 'Inspect the command line and signer. Escalate if unsigned or network-connected; close with notes if a known admin tool.'
+  },
+  dns_anomaly: {
+    what: 'DNS queries look abnormal — high volume, rare TLDs, or long encoded subdomains.',
+    cause: 'Possible DNS tunnelling or DGA malware; can also be a noisy browser extension or CDN behaviour.',
+    action: 'Check query entropy and destination reputation. Escalate tunnelling patterns; document and close known-benign noise.'
+  },
+  port_scan: {
+    what: 'One source probed many ports/hosts in a short window.',
+    cause: 'Reconnaissance before an attack, or an authorised vulnerability scanner running off-schedule.',
+    action: 'Confirm whether the source is the approved scanner. If not, watch the targets for follow-on logins and escalate if probing continues.'
+  },
+  policy_violation: {
+    what: 'Activity breached a written policy (e.g. unauthorised software, USB storage, off-hours access).',
+    cause: 'Usually human: convenience shortcuts, forgotten approvals, or a new joiner who missed training.',
+    action: 'Acknowledge, notify the user/manager per policy, and close once the behaviour stops. Escalate repeat offenders.'
+  },
+  failed_login: {
+    what: 'A small number of failed sign-in attempts on one account.',
+    cause: 'Most often a forgotten password or a stale saved credential on a phone. Volume is what turns this serious.',
+    action: 'Monitor. Close if the user signs in successfully and confirms; watch for a rising count that becomes a brute-force pattern.'
+  },
+  heartbeat: {
+    what: 'Routine agent check-in confirming the sensor is alive and reporting.',
+    cause: 'Normal operations. A missing heartbeat would matter; a present one is just proof of coverage.',
+    action: 'No action. Close as informational.'
+  }
+};
+
+var SEED_EVENTS = [
+  { id: 'EVT-1001', minsAgo: 4, type: 'priv_escalation', host: 'SRV-DB-01', ip: '10.4.2.18', user: 'svc_backup', count: 3, asset: 'critical', success: true, knownBad: false, expected: false, title: 'Service account added to local admins on database server', log: '4624/4672 special logon; account svc_backup granted SeDebugPrivilege outside change window' },
+  { id: 'EVT-1002', minsAgo: 9, type: 'brute_force', host: 'VPN-GW-02', ip: '203.0.113.44', user: 'r.sharma', count: 86, asset: 'critical', success: false, knownBad: true, expected: false, title: '86 failed VPN logins in 6 minutes', log: 'IKE auth failures x86 from 203.0.113.44; no success recorded' },
+  { id: 'EVT-1003', minsAgo: 15, type: 'malware_alert', host: 'WS-104', ip: '10.4.7.104', user: 'a.verma', count: 1, asset: 'normal', success: false, knownBad: false, expected: false, title: 'Trojan quarantined on finance workstation', log: 'EDR: Trojan.GenericKD quarantined at C:\\Users\\a.verma\\Downloads\\invoice_8821.exe' },
+  { id: 'EVT-1004', minsAgo: 22, type: 'dns_anomaly', host: 'WS-217', ip: '10.4.7.217', user: 'k.singh', count: 142, asset: 'normal', success: false, knownBad: false, expected: false, title: '142 long-subdomain DNS queries in 10 minutes', log: 'TXT queries to *.sync-metrics.example with 60+ char labels; high entropy' },
+  { id: 'EVT-1005', minsAgo: 31, type: 'port_scan', host: 'FW-EDGE-01', ip: '198.51.100.23', user: '—', count: 340, asset: 'critical', success: false, knownBad: true, expected: false, title: 'External scan across 340 ports', log: 'SYN sweep 198.51.100.23 -> 12 hosts, ports 21-3389 sampled' },
+  { id: 'EVT-1006', minsAgo: 38, type: 'failed_login', host: 'WS-089', ip: '10.4.7.89', user: 'm.iyer', count: 4, asset: 'normal', success: false, knownBad: false, expected: false, title: '4 failed sign-ins, then success', log: '4625 x4 followed by 4624 success; same workstation' },
+  { id: 'EVT-1007', minsAgo: 47, type: 'data_exfiltration', host: 'SRV-FILE-03', ip: '192.0.2.77', user: 'temp_contractor', count: 1, asset: 'critical', success: true, knownBad: true, expected: false, title: '2.1 GB outbound transfer throttled at egress', log: 'HTTPS PUT 2.1GB to 192.0.2.77 from SRV-FILE-03; DLP throttle applied at 1.4GB' },
+  { id: 'EVT-1008', minsAgo: 55, type: 'suspicious_process', host: 'WS-156', ip: '10.4.7.156', user: 'j.patel', count: 1, asset: 'normal', success: true, knownBad: false, expected: false, title: 'Word spawned PowerShell with encoded command', log: 'WINWORD.EXE -> powershell -enc <base64>; unsigned child process' },
+  { id: 'EVT-1009', minsAgo: 63, type: 'policy_violation', host: 'WS-063', ip: '10.4.7.63', user: 'n.gupta', count: 1, asset: 'normal', success: true, knownBad: false, expected: false, title: 'USB mass-storage device mounted', log: 'Removable storage policy: device Kingston DataTraveler mounted on WS-063' },
+  { id: 'EVT-1010', minsAgo: 74, type: 'port_scan', host: 'SRV-WEB-02', ip: '10.4.1.50', user: 'scanner_svc', count: 512, asset: 'normal', success: false, knownBad: false, expected: true, title: 'Scheduled vulnerability scan (approved window)', log: 'Authenticated scan from 10.4.1.50; matches approved scanner inventory' },
+  { id: 'EVT-1011', minsAgo: 88, type: 'malware_alert', host: 'WS-301', ip: '10.4.7.201', user: 'p.nair', count: 2, asset: 'normal', success: true, knownBad: false, expected: false, title: 'Ransomware-like file renaming blocked', log: 'EDR blocked mass rename of .docx files; process terminated, 3 files affected' },
+  { id: 'EVT-1012', minsAgo: 96, type: 'failed_login', host: 'MAIL-01', ip: '203.0.113.9', user: 'admin', count: 27, asset: 'critical', success: false, knownBad: false, expected: false, title: '27 failed admin logins on mail server', log: 'IMAP auth failures x27 for account admin from 203.0.113.9' },
+  { id: 'EVT-1013', minsAgo: 110, type: 'dns_anomaly', host: 'WS-118', ip: '10.4.7.118', user: 's.khan', count: 18, asset: 'normal', success: false, knownBad: false, expected: true, title: 'CDN lookups flagged by volume rule', log: 'Queries to *.cdn-media.example; matches known streaming CDN pattern' },
+  { id: 'EVT-1014', minsAgo: 125, type: 'heartbeat', host: 'WS-104', ip: '10.4.7.104', user: '—', count: 1, asset: 'normal', success: false, knownBad: false, expected: true, title: 'Sensor heartbeat OK', log: 'Agent v4.2 check-in; policy current; last scan clean' },
+  { id: 'EVT-1015', minsAgo: 140, type: 'priv_escalation', host: 'WS-240', ip: '10.4.7.240', user: 'd.mehta', count: 1, asset: 'normal', success: false, knownBad: false, expected: false, title: 'UAC elevation denied for standard user', log: 'Elevation request denied by policy; user d.mehta, process setup_helper.exe' },
+  { id: 'EVT-1016', minsAgo: 158, type: 'brute_force', host: 'SRV-WEB-02', ip: '198.51.100.140', user: 'wp-admin', count: 64, asset: 'normal', success: false, knownBad: true, expected: false, title: 'WordPress admin login burst blocked', log: 'POST /wp-login.php x64 from 198.51.100.140; rate-limit engaged' },
+  { id: 'EVT-1017', minsAgo: 180, type: 'policy_violation', host: 'WS-077', ip: '10.4.7.77', user: 'v.rao', count: 1, asset: 'normal', success: true, knownBad: false, expected: false, title: 'Unapproved remote-access tool installed', log: 'AnyDesk-class tool installed outside software catalogue on WS-077' },
+  { id: 'EVT-1018', minsAgo: 205, type: 'suspicious_process', host: 'SRV-APP-04', ip: '10.4.3.44', user: 'svc_deploy', count: 5, asset: 'critical', success: false, knownBad: false, expected: true, title: 'Deployment script spawned shell (expected)', log: 'svc_deploy ran approved release script; signed, matches change CHG-2214' }
+];
+
+var SEED_TRIAGE = {
+  'EVT-1010': { status: 'Closed', assignee: 'You (L1)', closeMins: 12 },
+  'EVT-1014': { status: 'Closed', assignee: 'You (L1)', closeMins: 2 },
+  'EVT-1006': { status: 'Closed', assignee: 'You (L1)', closeMins: 9 },
+  'EVT-1003': { status: 'Acknowledged', assignee: 'You (L1)' },
+  'EVT-1005': { status: 'Escalated', assignee: 'L2 — Priya' }
+};
+
+var ANALYSTS = ['Unassigned', 'You (L1)', 'L2 — Priya', 'L2 — Arjun', 'IR Team'];
+
+var SIM_POOL = [
+  { type: 'failed_login', title: 'Failed sign-ins on workstation', hosts: ['WS-112', 'WS-198', 'WS-264'], users: ['t.bose', 'h.kaur', 'r.sharma'], counts: [3, 6, 9], asset: 'normal', success: false },
+  { type: 'port_scan', title: 'Port probe from external source', hosts: ['FW-EDGE-01', 'SRV-WEB-02'], users: ['—'], counts: [48, 120, 260], asset: 'critical', success: false, knownBad: true },
+  { type: 'malware_alert', title: 'Suspicious attachment quarantined', hosts: ['WS-141', 'WS-077', 'WS-305'], users: ['n.gupta', 'v.rao', 'a.verma'], counts: [1], asset: 'normal', success: false },
+  { type: 'dns_anomaly', title: 'Unusual DNS query volume', hosts: ['WS-176', 'WS-221'], users: ['k.singh', 's.khan'], counts: [35, 80, 160], asset: 'normal', success: false },
+  { type: 'brute_force', title: 'Login burst against remote access', hosts: ['VPN-GW-02', 'MAIL-01'], users: ['admin', 'm.iyer'], counts: [40, 95], asset: 'critical', success: false, knownBad: true },
+  { type: 'suspicious_process', title: 'Office app spawned a shell', hosts: ['WS-156', 'WS-089'], users: ['j.patel', 'p.nair'], counts: [1, 2], asset: 'normal', success: true },
+  { type: 'priv_escalation', title: 'Elevation attempt outside change window', hosts: ['SRV-APP-04', 'WS-240'], users: ['svc_backup', 'd.mehta'], counts: [1, 2], asset: 'critical', success: false },
+  { type: 'heartbeat', title: 'Sensor heartbeat OK', hosts: ['WS-104', 'WS-118', 'SRV-FILE-03'], users: ['—'], counts: [1], asset: 'normal', success: false, expected: true },
+  { type: 'policy_violation', title: 'Off-hours access to finance share', hosts: ['SRV-FILE-03'], users: ['temp_contractor'], counts: [1], asset: 'critical', success: true }
+];
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    severityScore: severityScore,
+    classifySeverity: classifySeverity,
+    canTransition: canTransition,
+    applyTransition: applyTransition,
+    escapeHtml: escapeHtml,
+    filterEvents: filterEvents,
+    computeStats: computeStats,
+    SEED_EVENTS: SEED_EVENTS,
+    SEED_TRIAGE: SEED_TRIAGE
+  };
+}
+
+/* ---------- Browser app ---------- */
+
+if (typeof document !== 'undefined') {
+  (function () {
+    var LS_TRIAGE = 'soc-triage-v1';
+    var LS_SIM = 'soc-sim-events-v1';
+
+    function load(key, fallback) {
+      try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+    }
+    function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+    var simEvents = load(LS_SIM, []);
+    var events = simEvents.concat(SEED_EVENTS);
+    var triage = load(LS_TRIAGE, null);
+    if (!triage) { triage = JSON.parse(JSON.stringify(SEED_TRIAGE)); save(LS_TRIAGE, triage); }
+
+    var filters = { severity: 'all', status: 'all', type: 'all', search: '' };
+    var selectedId = null;
+    var simTimer = null;
+    var simSeq = 2000 + simEvents.length;
+
+    var $ = function (id) { return document.getElementById(id); };
+    var queueList = $('queueList'), queueEmpty = $('queueEmpty'), queueCount = $('queueCount');
+    var detailBody = $('detailBody'), sevChart = $('sevChart'), liveRegion = $('liveRegion');
+
+    function relTime(ev) {
+      var m = ev.minsAgo;
+      if (m < 1) return 'just now';
+      if (m < 60) return m + 'm ago';
+      return Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago';
+    }
+
+    function statusOf(ev) { return (triage[ev.id] && triage[ev.id].status) || 'New'; }
+    function assigneeOf(ev) { return (triage[ev.id] && triage[ev.id].assignee) || 'Unassigned'; }
+
+    function renderStats() {
+      var s = computeStats(events, triage);
+      $('statOpen').textContent = s.open;
+      $('statCritical').textContent = s.criticalOpen;
+      $('statClosed').textContent = s.closed;
+      $('statMttr').textContent = s.mttr === null ? '—' : s.mttr + ' min';
+      var max = Math.max.apply(null, SEVERITIES.map(function (k) { return s.bySeverity[k]; }).concat([1]));
+      sevChart.innerHTML = SEVERITIES.map(function (sev) {
+        var n = s.bySeverity[sev];
+        return '<div class="sev-row"><span class="sev-name">' + sev + '</span>' +
+          '<span class="sev-bar sev-' + sev.toLowerCase() + '" style="width:' + Math.round((n / max) * 100) + '%"></span>' +
+          '<span class="sev-count">' + n + '</span></div>';
+      }).join('');
+      sevChart.setAttribute('aria-label', 'Alerts by severity: ' + SEVERITIES.map(function (k) { return k + ' ' + s.bySeverity[k]; }).join(', '));
+    }
+
+    function renderSevFilters() {
+      var wrap = $('sevFilters');
+      var opts = ['all'].concat(SEVERITIES);
+      wrap.innerHTML = opts.map(function (sev) {
+        var label = sev === 'all' ? 'All severities' : sev;
+        var active = filters.severity === sev ? ' active' : '';
+        return '<button type="button" class="sev-chip sev-chip-' + sev.toLowerCase() + active + '" data-sev="' + sev + '" aria-pressed="' + (filters.severity === sev) + '">' + label + '</button>';
+      }).join('');
+      Array.prototype.forEach.call(wrap.querySelectorAll('.sev-chip'), function (btn) {
+        btn.addEventListener('click', function () { filters.severity = btn.getAttribute('data-sev'); renderSevFilters(); renderQueue(); });
+      });
+    }
+
+    function renderQueue() {
+      var visible = filterEvents(events, triage, filters);
+      queueCount.textContent = 'Showing ' + visible.length + ' of ' + events.length + ' alerts';
+      queueEmpty.hidden = visible.length !== 0;
+      queueList.innerHTML = visible.map(function (ev) {
+        var sev = classifySeverity(ev);
+        var st = statusOf(ev);
+        var sel = ev.id === selectedId ? ' selected' : '';
+        return '<li><button type="button" class="alert-card' + sel + '" data-id="' + escapeHtml(ev.id) + '" aria-label="' + escapeHtml(ev.id + ', ' + sev + ' severity, ' + ev.title + ', status ' + st) + '">' +
+          '<span class="alert-top"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + sev + '</span>' +
+          '<span class="alert-id">' + escapeHtml(ev.id) + '</span>' +
+          '<span class="alert-time">' + escapeHtml(relTime(ev)) + '</span></span>' +
+          '<span class="alert-title">' + escapeHtml(ev.title) + '</span>' +
+          '<span class="alert-meta">' + escapeHtml(ev.host) + ' · ' + escapeHtml(ev.ip) + ' · ' + escapeHtml(ev.user) + '</span>' +
+          '<span class="alert-foot"><span class="status-tag status-' + st.toLowerCase() + '">' + st + '</span>' +
+          '<span class="alert-assignee">' + escapeHtml(assigneeOf(ev)) + '</span></span>' +
+          '</button></li>';
+      }).join('');
+      Array.prototype.forEach.call(queueList.querySelectorAll('.alert-card'), function (btn) {
+        btn.addEventListener('click', function () { selectEvent(btn.getAttribute('data-id')); });
+      });
+    }
+
+    function actionButtons(ev) {
+      var st = statusOf(ev);
+      var defs = [
+        { target: 'Acknowledged', label: st === 'Closed' ? 'Reopen' : 'Acknowledge' },
+        { target: 'Escalated', label: 'Escalate to L2' },
+        { target: 'Closed', label: 'Close alert' }
+      ];
+      return defs.map(function (d) {
+        var ok = canTransition(st, d.target);
+        return '<button type="button" class="btn action-btn" data-target="' + d.target + '"' + (ok ? '' : ' disabled title="Not available from ' + st + '"') + '>' + d.label + '</button>';
+      }).join('');
+    }
+
+    function renderDetail() {
+      var ev = events.filter(function (e) { return e.id === selectedId; })[0];
+      if (!ev) return;
+      var sev = classifySeverity(ev);
+      var scored = severityScore(ev);
+      var pb = PLAYBOOK[ev.type] || { what: '—', cause: '—', action: '—' };
+      var st = statusOf(ev);
+      var breakdown = scored.reasons.map(function (r) {
+        return '<li><span>' + escapeHtml(r.label) + '</span><strong>' + (r.points > 0 ? '+' : '') + r.points + '</strong></li>';
+      }).join('');
+      var analystOpts = ANALYSTS.map(function (a) {
+        return '<option value="' + escapeHtml(a) + '"' + (assigneeOf(ev) === a ? ' selected' : '') + '>' + escapeHtml(a) + '</option>';
+      }).join('');
+      detailBody.innerHTML =
+        '<div class="detail-head"><span class="sev-tag sev-' + sev.toLowerCase() + '">' + sev + ' · score ' + scored.score + '</span>' +
+        '<span class="status-tag status-' + st.toLowerCase() + '">' + st + '</span></div>' +
+        '<h3 class="detail-title">' + escapeHtml(ev.title) + '</h3>' +
+        '<p class="detail-id">' + escapeHtml(ev.id) + ' · ' + escapeHtml(TYPE_LABEL[ev.type] || ev.type) + ' · ' + escapeHtml(relTime(ev)) + '</p>' +
+        '<dl class="indicators">' +
+        '<div><dt>Host</dt><dd>' + escapeHtml(ev.host) + (ev.asset === 'critical' ? ' (critical asset)' : '') + '</dd></div>' +
+        '<div><dt>Source IP</dt><dd>' + escapeHtml(ev.ip) + (ev.knownBad ? ' (known-bad)' : '') + '</dd></div>' +
+        '<div><dt>Account</dt><dd>' + escapeHtml(ev.user) + '</dd></div>' +
+        '<div><dt>Occurrences</dt><dd>' + ev.count + '</dd></div>' +
+        '<div><dt>Outcome</dt><dd>' + (ev.success ? 'Action succeeded' : 'Blocked / failed') + '</dd></div>' +
+        '</dl>' +
+        '<p class="log-line"><span>Raw log (simulated)</span><code>' + escapeHtml(ev.log) + '</code></p>' +
+        '<h4>What happened</h4><p>' + escapeHtml(pb.what) + '</p>' +
+        '<h4>Likely cause</h4><p>' + escapeHtml(pb.cause) + '</p>' +
+        '<h4>Recommended action</h4><p>' + escapeHtml(pb.action) + '</p>' +
+        '<h4>Severity breakdown</h4><ul class="breakdown">' + breakdown + '<li class="breakdown-total"><span>Total</span><strong>' + scored.score + ' → ' + sev + '</strong></li></ul>' +
+        '<div class="triage-actions"><label class="field"><span>Assign to</span><select id="assignSelect">' + analystOpts + '</select></label>' +
+        '<div class="action-row">' + actionButtons(ev) + '</div>' +
+        '<p class="triage-note" id="triageNote" aria-live="polite"></p></div>';
+
+      $('assignSelect').addEventListener('change', function (e) {
+        triage[ev.id] = triage[ev.id] || {};
+        triage[ev.id].assignee = e.target.value;
+        save(LS_TRIAGE, triage);
+        renderQueue();
+        $('triageNote').textContent = 'Assigned to ' + e.target.value + '.';
+      });
+      Array.prototype.forEach.call(detailBody.querySelectorAll('.action-btn'), function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-target');
+          var res = applyTransition(statusOf(ev), target);
+          var note = $('triageNote');
+          if (!res.ok) { note.textContent = res.error; return; }
+          triage[ev.id] = triage[ev.id] || {};
+          triage[ev.id].status = res.status;
+          if (res.status === 'Closed' && typeof triage[ev.id].closeMins !== 'number') {
+            triage[ev.id].closeMins = Math.max(1, ev.minsAgo);
+          }
+          if (res.status === 'Acknowledged' && triage[ev.id].assignee === undefined) {
+            triage[ev.id].assignee = 'You (L1)';
+          }
+          save(LS_TRIAGE, triage);
+          renderStats(); renderQueue(); renderDetail();
+          var fresh = $('triageNote');
+          if (fresh) fresh.textContent = ev.id + ' is now ' + res.status + '.';
+          liveRegion.textContent = ev.id + ' moved to ' + res.status + '.';
+        });
+      });
+    }
+
+    function selectEvent(id) {
+      selectedId = id;
+      renderQueue();
+      renderDetail();
+      if (window.innerWidth < 900) {
+        $('detailPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    function spawnSimEvent() {
+      var tpl = pick(SIM_POOL);
+      simSeq++;
+      var ev = {
+        id: 'EVT-' + simSeq,
+        minsAgo: 0,
+        type: tpl.type,
+        host: pick(tpl.hosts),
+        ip: tpl.knownBad ? pick(['203.0.113.44', '198.51.100.23', '192.0.2.77']) : '10.4.7.' + (20 + Math.floor(Math.random() * 200)),
+        user: pick(tpl.users),
+        count: pick(tpl.counts),
+        asset: tpl.asset,
+        success: !!tpl.success,
+        knownBad: !!tpl.knownBad,
+        expected: !!tpl.expected,
+        title: tpl.title,
+        log: 'Simulated event stream — ' + (TYPE_LABEL[tpl.type] || tpl.type) + ' on ' + pick(tpl.hosts)
+      };
+      ev.log = 'Simulated event stream — ' + (TYPE_LABEL[tpl.type] || tpl.type) + ' on ' + ev.host;
+      simEvents.unshift(ev);
+      simEvents = simEvents.slice(0, 30);
+      save(LS_SIM, simEvents);
+      events = simEvents.concat(SEED_EVENTS);
+      renderStats(); renderQueue();
+      var sev = classifySeverity(ev);
+      liveRegion.textContent = 'New ' + sev + ' alert: ' + ev.title + ' on ' + ev.host + '.';
+    }
+
+    function setSim(on) {
+      var btn = $('simToggle');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? '⏸ Pause simulation' : '▶ Run simulation';
+      if (on && !simTimer) {
+        spawnSimEvent();
+        simTimer = setInterval(spawnSimEvent, 5000);
+      } else if (!on && simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+      }
+    }
+
+    /* Wire up */
+    var typeFilter = $('typeFilter');
+    Object.keys(TYPE_LABEL).forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k; o.textContent = TYPE_LABEL[k];
+      typeFilter.appendChild(o);
+    });
+    typeFilter.addEventListener('change', function () { filters.type = typeFilter.value; renderQueue(); });
+    $('statusFilter').addEventListener('change', function (e) { filters.status = e.target.value; renderQueue(); });
+    $('searchInput').addEventListener('input', function (e) { filters.search = e.target.value; renderQueue(); });
+    $('simToggle').addEventListener('click', function () { setSim(!simTimer); });
+    $('resetBtn').addEventListener('click', function () {
+      triage = JSON.parse(JSON.stringify(SEED_TRIAGE));
+      simEvents = [];
+      events = SEED_EVENTS.slice();
+      selectedId = null;
+      save(LS_TRIAGE, triage); save(LS_SIM, simEvents);
+      detailBody.innerHTML = '<p class="detail-placeholder">Queue reset to the start of the shift. Select an alert to begin triage.</p>';
+      renderStats(); renderQueue();
+      liveRegion.textContent = 'Queue reset.';
+    });
+
+    renderSevFilters();
+    renderStats();
+    renderQueue();
+    selectEvent('EVT-1001');
+  })();
+}
