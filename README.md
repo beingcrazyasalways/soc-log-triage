@@ -1,5 +1,12 @@
 # SOC Log Triage Console — "The Watchtower"
 
+[![Live demo](https://img.shields.io/badge/Live%20demo-Open%20now-E9A13B?style=flat-square)](https://beingcrazyasalways.github.io/soc-log-triage/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE) ![Last commit](https://img.shields.io/github/last-commit/beingcrazyasalways/soc-log-triage?style=flat-square)
+
+**▶ Try it live:** https://beingcrazyasalways.github.io/soc-log-triage/ — no install, runs in your browser.
+
+![SOC Log Triage Console screenshot](docs/screenshot.webp)
+
+
 **Workshop No. 9 · The Builder's Atlas** — a front-end simulation of a Security Operations Centre (SOC) analyst's triage shift, built by Suryansh Thakur.
 
 ## What it is
@@ -31,3 +38,14 @@ Part of [The Builder's Atlas](https://beingcrazyasalways.github.io/Suryansh-Port
 This demo is available in English and Japanese. Use the EN / 日本語 switcher in the top strip, or open it with `?lang=ja` (Japanese) / `?lang=en` (English); the choice is remembered in your browser. Severity and status labels, event types, scoring reasons, playbooks (what happened / likely cause / recommended action), filters, stats and simulation announcements follow the selected language, while canonical severity/status/type IDs stay English internally. Search matches localized labels as well as canonical IDs, hosts and IPs. All data is fictional simulation data.
 
 このデモは英語と日本語で利用できます。上部の EN／日本語 スイッチャーを使うか、`?lang=ja`（日本語）／`?lang=en`（英語）で開いてください。選択はブラウザに記憶されます。重要度とステータスのラベル、イベントタイプ、スコアリング理由、プレイブック（何が起きたか／考えられる原因／推奨される対応）、フィルター、統計、シミュレーション通知は選択した言語に従い、内部の重要度／ステータス／タイプIDは英語のままです。検索はローカライズされたラベルに加え、ID、ホスト、IPにも一致します。データはすべて架空のシミュレーションデータです。
+
+## Engineering notes
+
+- Severity is scored then classified (`severityScore`, `classifySeverity`), so thresholds can be tuned in one place.
+- Status changes go through a transition guard (`canTransition` / `applyTransition`) — invalid jumps (e.g. closed → new without reopening) are rejected by the state machine, not by UI hiding.
+- All log text is HTML-escaped before rendering (`escapeHtml`), because log content is untrusted input.
+- Filters and queue statistics are computed from the same event list, keeping counts consistent with what is on screen.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Built by [Suryansh Thakur](https://github.com/beingcrazyasalways) as part of [The Builder's Atlas](https://beingcrazyasalways.github.io/Suryansh-Portfolio/).
