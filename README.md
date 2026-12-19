@@ -49,3 +49,8 @@ This demo is available in English and Japanese. Use the EN / 日本語 switcher 
 ## Licence
 
 MIT — see [LICENSE](LICENSE). Built by [Suryansh Thakur](https://github.com/beingcrazyasalways) as part of [The Builder's Atlas](https://beingcrazyasalways.github.io/Suryansh-Portfolio/).
+
+
+## Splunk-style SPL query pack
+
+The [spl-queries](spl-queries/README.md) folder contains 10 SPL queries that mirror this console's detections, from brute-force and privilege-escalation hunts to a query that reproduces the console's severity score. They are written against synthetic data in `spl-queries/data/`, so they can be studied and adapted without touching real logs. The pack is validated by `spl-queries/scripts/check_synthetic.py` (11/11), which checks the synthetic events against the detection logic. Together they translate this project's SIEM concepts — severity scoring, guarded triage states and analyst queue stats — into Splunk-style searches; see [spl-queries/README.md](spl-queries/README.md) for the full guide.
