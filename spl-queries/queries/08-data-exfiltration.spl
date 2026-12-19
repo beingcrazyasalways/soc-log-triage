@@ -1,0 +1,9 @@
+| Data exfiltration attempt (console type: data_exfiltration, base 55)
+| Detects: large outbound transfers to external IPs (>=500 MB in 15 minutes) from servers.
+index=network sourcetype=proxy_logs direction=outbound
+| bin _time span=15m
+| stats sum(bytes_out) AS total_bytes, values(dest_ip) AS destinations BY _time, host, user
+| eval total_gb=round(total_bytes/1073741824,2)
+| where total_bytes >= 524288000
+| eval severity=case(total_gb>=2,"Critical", true(),"High")
+| sort - total_gb

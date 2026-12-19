@@ -1,0 +1,7 @@
+| Suspicious process tree (console type: suspicious_process, base 35)
+| Detects: Office apps / browsers spawning shells or script hosts (LOLBin pattern).
+index=edr sourcetype=process_creation parent_process IN ("WINWORD.EXE","EXCEL.EXE","POWERPNT.EXE","OUTLOOK.EXE")
+  process IN ("powershell.exe","cmd.exe","wscript.exe","mshta.exe","rundll32.exe")
+| eval encoded=if(like(command_line,"% -enc %") OR like(command_line,"% -EncodedCommand %"),"yes","no")
+| eval severity=if(encoded="yes","Critical","High")
+| table _time, host, user, parent_process, process, command_line, encoded, severity

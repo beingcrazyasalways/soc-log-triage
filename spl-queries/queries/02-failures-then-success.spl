@@ -1,0 +1,8 @@
+| Failures followed by success (console: failed_login escalating to brute_force)
+| Detects: >=5 failures then a success for same user+src_ip within 30 minutes — possible credential compromise.
+index=auth sourcetype=auth_logs
+| bin _time span=30m
+| stats count(eval(action="failure")) AS failures, count(eval(action="success")) AS successes BY _time, user, src_ip, host
+| where failures >= 5 AND successes >= 1
+| eval severity="High"
+| sort - failures

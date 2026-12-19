@@ -1,0 +1,8 @@
+| Privilege escalation (console type: priv_escalation, base 50)
+| Detects: Windows 4672 (special logon) / 4728,4732,4756 (added to privileged group) outside allow-listed service accounts.
+index=wineventlog sourcetype=WinEventLog:Security EventCode IN (4672,4728,4732,4756)
+| where NOT user IN ("svc_approved_admin")
+| eval change_window=if(strftime(_time,"%H")>=2 AND strftime(_time,"%H")<4,"approved","outside")
+| eval severity=if(change_window="outside","Critical","Medium")
+| table _time, host, user, EventCode, change_window, severity
+| sort - _time
