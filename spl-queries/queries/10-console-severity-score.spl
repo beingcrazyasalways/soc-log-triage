@@ -1,0 +1,14 @@
+| Console severity score replicated in SPL (all console types)
+| Reproduces soc-log-triage severityScore(): base per type + modifiers, bands Critical>=70 High>=50 Medium>=30 Low>=10.
+index=soc sourcetype=soc_events
+| eval base=case(event_type="data_exfiltration",55, event_type="priv_escalation",50, event_type="malware_alert",45, event_type="brute_force",40, event_type="suspicious_process",35, event_type="dns_anomaly",30, event_type="port_scan",25, event_type="policy_violation",20, event_type="failed_login",15, event_type="heartbeat",0, true(),0)
+| eval score=base
+    + if(success="true",20,0)
+    + case(count>=50,15, count>=10,10, true(),0)
+    + if(asset="critical",15,0)
+    + if(known_bad="true",10,0)
+    - if(expected="true",10,0)
+| eval score=max(score,0)
+| eval severity=case(score>=70,"Critical", score>=50,"High", score>=30,"Medium", score>=10,"Low", true(),"Info")
+| table _time, event_id, event_type, host, user, score, severity
+| sort - score

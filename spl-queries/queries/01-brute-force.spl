@@ -1,0 +1,8 @@
+| Brute-force login burst (console type: brute_force, base 40)
+| Detects: >=20 failed logins for one user+src_ip in 10 minutes.
+index=auth sourcetype=auth_logs action=failure
+| bin _time span=10m
+| stats count AS failures, dc(host) AS hosts, earliest(_time) AS first_seen, latest(_time) AS last_seen BY _time, user, src_ip
+| where failures >= 20
+| eval severity=case(failures>=50,"High", failures>=20,"Medium", true(),"Low")
+| sort - failures

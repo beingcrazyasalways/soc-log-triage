@@ -1,0 +1,9 @@
+| DNS anomaly / tunnelling (console type: dns_anomaly, base 30)
+| Detects: long, high-entropy subdomains and TXT-query bursts per host+domain in 10 minutes.
+index=dns sourcetype=dns_logs
+| eval label_len=len(mvindex(split(dns_query,"."),0))
+| bin _time span=10m
+| stats count AS queries, avg(label_len) AS avg_label_len, count(eval(query_type="TXT")) AS txt_queries BY _time, host, dns_domain
+| where queries >= 50 AND avg_label_len >= 40
+| eval severity=case(txt_queries>=20,"High", true(),"Medium")
+| sort - queries

@@ -1,0 +1,8 @@
+| Port scan (console type: port_scan, base 25)
+| Detects: one src_ip touching >=50 distinct dest_ports or >=10 hosts in 10 minutes; excludes approved scanner.
+index=network sourcetype=firewall_traffic src_ip!="10.4.1.50"
+| bin _time span=10m
+| stats dc(dest_port) AS distinct_ports, dc(dest_ip) AS distinct_hosts, count AS connections BY _time, src_ip
+| where distinct_ports >= 50 OR distinct_hosts >= 10
+| eval severity=case(distinct_ports>=300,"High", true(),"Medium")
+| sort - distinct_ports

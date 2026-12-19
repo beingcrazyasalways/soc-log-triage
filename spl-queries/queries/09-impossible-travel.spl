@@ -1,0 +1,9 @@
+| Impossible travel (extension beyond console seed set)
+| Detects: same user authenticating from two countries within 2 hours.
+index=auth sourcetype=auth_logs action=success
+| sort 0 user, _time
+| streamstats current=false last(_time) AS prev_time, last(country) AS prev_country, last(src_ip) AS prev_ip BY user
+| eval gap_hours=round((_time-prev_time)/3600,2)
+| where isnotnull(prev_country) AND country!=prev_country AND gap_hours < 2
+| eval severity="High"
+| table _time, user, prev_country, country, prev_ip, src_ip, gap_hours, severity
